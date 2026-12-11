@@ -195,12 +195,13 @@ Switching ROMs is one click in the library grid. Connecting/disconnecting AI age
 
 ## Configuration
 
-| Setting                     | Type       | Default    | Description                                                                                                                       |
-| --------------------------- | ---------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `standboy.palette`          | enum       | `kirokaze` | Chrome palette: `kirokaze`, `dmg`, `pocket`, `bgb`, `mist`.                                                                       |
-| `standboy.customPalette`    | `string[]` | `[]`       | Optional 4 hex codes (dark → light). Overrides `standboy.palette` when valid.                                                     |
-| `standboy.libraryDirectory` | `string`   | `""`       | Override the library location (empty = VSCode's `globalStorage`). Useful for iCloud/Dropbox sync.                                 |
-| `standboy.autoShow`         | `boolean`  | `true`     | Auto-expand the panel during AI activity (5s show delay, 5s hide delay). Disable to keep it manual-only — click the icon to play. |
+| Setting                        | Type       | Default    | Description                                                                                                                                                                                                                         |
+| ------------------------------ | ---------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `standboy.palette`             | enum       | `kirokaze` | Chrome palette: `kirokaze`, `dmg`, `pocket`, `bgb`, `mist`.                                                                                                                                                                         |
+| `standboy.customPalette`       | `string[]` | `[]`       | Optional 4 hex codes (dark → light). Overrides `standboy.palette` when valid.                                                                                                                                                       |
+| `standboy.libraryDirectory`    | `string`   | `""`       | Override the library location (empty = VSCode's `globalStorage`). Useful for iCloud/Dropbox sync.                                                                                                                                   |
+| `standboy.autoShow`            | `boolean`  | `true`     | Auto-expand the panel during AI activity (5s show delay, 5s hide delay). Disable to keep it manual-only — click the icon to play.                                                                                                   |
+| `standboy.replaceSameNameRoms` | `boolean`  | `false`    | Replace older library entries that have the same file name (case-insensitive) when you open a changed ROM. Removes their ROM, cover and extra saves; the most recently played save moves to the new build. For rebuilding homebrew. |
 
 Palettes apply live — no reload required. Changing `libraryDirectory` takes effect immediately for new ROM loads and saves; existing ROMs in the old location aren't moved automatically. Toggling `autoShow` takes effect on the next agent transition.
 

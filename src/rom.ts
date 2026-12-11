@@ -4,6 +4,7 @@ import { logError } from "./log";
 import { Library, type RomExt } from "./library";
 import { romSha1 } from "./hash";
 import { lookupCanonicalName } from "./database";
+import { readReplaceSameNameRoms } from "./settings";
 
 const EXT_MAP: Record<string, RomExt> = {
   gb: "gb",
@@ -36,7 +37,13 @@ export async function pickAndImportRom(
     const sha1 = romSha1(buf);
     const canonical = await lookupCanonicalName(extensionRoot, platform, sha1);
     // null records "we looked, no match" → sets canonicalChecked so backfill skips.
-    return await library.addRom(buf, platform, name, canonical);
+    return await library.addRom(
+      buf,
+      platform,
+      name,
+      canonical,
+      readReplaceSameNameRoms()
+    );
   } catch (err) {
     logError("rom import failed", err);
     void vscode.window.showErrorMessage("Standboy: failed to read ROM file.");

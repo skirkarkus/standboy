@@ -132,6 +132,11 @@
           "type": "boolean",
           "default": true,
           "description": "Auto-expand the Standboy panel during AI agent activity (and auto-collapse 5 seconds after activity stops). Disable to keep the panel manual-only — click the activity-bar icon when you want to play. The activity dot still pulses either way so you can see at a glance that an agent is working."
+        },
+        "standboy.replaceSameNameRoms": {
+          "type": "boolean",
+          "default": false,
+          "description": "When you open a ROM whose file name matches an older library entry (case-insensitive) but whose contents differ, replace the older entry instead of keeping both. Its ROM, cover and extra saves are removed, and the most recently played save moves to the new build. Useful for homebrew developers who rebuild the same file."
         }
       }
     }

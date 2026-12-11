@@ -166,11 +166,14 @@ export class Library {
   // deliberately hasn't done the lookup. Never overwrites a stored
   // canonical with null/undefined — if a re-import doesn't match, the
   // old one (which presumably did) stays.
+  // replaceSameName: drop older entries with the same file name (case-insensitive)
+  // and a different hash, so rebuilding a homebrew ROM doesn't pile up builds.
   async addRom(
     bytes: Uint8Array<ArrayBuffer>,
     ext: RomExt,
     name: string,
-    canonicalName?: string | null
+    canonicalName?: string | null,
+    replaceSameName = false
   ): Promise<string> {
     return this.serialize(async () => {
       await this.ensureDirs();
@@ -194,9 +197,35 @@ export class Library {
         lastPlayedAt: now,
       };
       lib.lastPlayedHash = hash;
+      if (replaceSameName) await this.replaceSameNameEntries(lib, hash, name);
       await this.writeLibrary(lib);
       return hash;
     });
+  }
+
+  // Mutates `lib`; the caller writes it. Must run inside serialize().
+  private async replaceSameNameEntries(
+    lib: LibraryFile,
+    hash: string,
+    name: string
+  ): Promise<void> {
+    const wanted = name.toLowerCase();
+    const older = Object.entries(lib.roms)
+      .filter(([h, e]) => h !== hash && e.name.toLowerCase() === wanted)
+      .sort(([, a], [, b]) => b.lastPlayedAt.localeCompare(a.lastPlayedAt));
+    if (older.length === 0) return;
+
+    // Carry in-game progress over to the new build: the most recently played
+    // old save wins, but never over a save the new hash already has.
+    if (!(await exists(this.saveFile(hash)))) {
+      for (const [h] of older) {
+        if (await exists(this.saveFile(h))) {
+          await rename(this.saveFile(h), this.saveFile(hash));
+          break;
+        }
+      }
+    }
+    for (const [h] of older) await this.removeEntry(lib, h);
   }
 
   // Single library.json write for many entries — naive per-entry writes
@@ -275,18 +304,23 @@ export class Library {
     await rm(this.saveFile(hash), { force: true });
   }
 
+  // Removes the entry's files and mutates `lib`; the caller writes it.
+  private async removeEntry(lib: LibraryFile, hash: string): Promise<boolean> {
+    const entry = lib.roms[hash];
+    if (!entry) return false;
+    await rm(this.romFilePath(hash, entry.ext), { force: true });
+    await this.deleteSave(hash);
+    await rm(this.coverFile(hash), { force: true });
+    await rm(this.coverMissFile(hash), { force: true });
+    delete lib.roms[hash];
+    if (lib.lastPlayedHash === hash) lib.lastPlayedHash = undefined;
+    return true;
+  }
+
   async deleteRom(hash: string): Promise<void> {
     return this.serialize(async () => {
       const lib = await this.readLibrary();
-      const entry = lib.roms[hash];
-      if (!entry) return;
-      await rm(this.romFilePath(hash, entry.ext), { force: true });
-      await this.deleteSave(hash);
-      await rm(this.coverFile(hash), { force: true });
-      await rm(this.coverMissFile(hash), { force: true });
-      delete lib.roms[hash];
-      if (lib.lastPlayedHash === hash) lib.lastPlayedHash = undefined;
-      await this.writeLibrary(lib);
+      if (await this.removeEntry(lib, hash)) await this.writeLibrary(lib);
     });
   }
 

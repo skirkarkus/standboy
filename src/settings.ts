@@ -31,6 +31,12 @@ export function readAutoShow(): boolean {
     .get<boolean>("autoShow", true);
 }
 
+export function readReplaceSameNameRoms(): boolean {
+  return vscode.workspace
+    .getConfiguration(SECTION)
+    .get<boolean>("replaceSameNameRoms", false);
+}
+
 // Write to whichever scope currently owns the value, falling back to
 // Global. If a user has `.vscode/settings.json` with the setting pinned,
 // writing to Global would be a silent no-op (workspace wins on read)

@@ -1,5 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtemp, rm, readFile, writeFile, readdir } from "node:fs/promises";
+import {
+  mkdtemp,
+  rm,
+  readFile,
+  writeFile,
+  readdir,
+  access,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -215,6 +222,122 @@ describe("Library", () => {
       expect(indexed.roms[hash]).toBeUndefined();
       const save = await lib.readSave(hash);
       expect(save).toBeNull();
+    });
+  });
+  describe("replaceSameName", () => {
+    const has = (p: string) =>
+      access(p).then(
+        () => true,
+        () => false
+      );
+    const wait = () => new Promise((r) => setTimeout(r, 5));
+
+    it("removes older same-name entries, migrates the save, points lastPlayedHash to the new build", async () => {
+      const old = await lib.addRom(new Uint8Array([1]), "gbc", "Nebula.gbc");
+      await lib.writeSave(old, new Uint8Array([7, 7]));
+      await writeFile(lib.coverFile(old), "png");
+      await writeFile(lib.coverMissFile(old), "");
+      await wait();
+
+      const next = await lib.addRom(
+        new Uint8Array([2]),
+        "gbc",
+        "nebula.GBC",
+        undefined,
+        true
+      );
+
+      const index = await lib.readLibrary();
+      expect(Object.keys(index.roms)).toEqual([next]);
+      expect(index.lastPlayedHash).toBe(next);
+      expect(await has(lib.romFilePath(old, "gbc"))).toBe(false);
+      expect(await has(lib.coverFile(old))).toBe(false);
+      expect(await has(lib.coverMissFile(old))).toBe(false);
+      expect(await has(lib.romFilePath(next, "gbc"))).toBe(true);
+      expect(Array.from((await lib.readSave(old)) ?? [])).toEqual([]);
+      expect(Array.from((await lib.readSave(next)) ?? [])).toEqual([7, 7]);
+    });
+
+    it("migrates the most recently played old save and deletes the others", async () => {
+      const a = await lib.addRom(new Uint8Array([1]), "gb", "g.gb");
+      await lib.writeSave(a, new Uint8Array([1]));
+      await wait();
+      const b = await lib.addRom(new Uint8Array([2]), "gb", "g.gb");
+      await lib.writeSave(b, new Uint8Array([2]));
+      await wait();
+      await lib.touch(a);
+      await wait();
+
+      const c = await lib.addRom(
+        new Uint8Array([3]),
+        "gb",
+        "g.gb",
+        undefined,
+        true
+      );
+
+      expect(Array.from((await lib.readSave(c)) ?? [])).toEqual([1]);
+      expect(await readdir(join(root, "saves"))).toEqual([`${c}.sav`]);
+    });
+
+    it("keeps an existing save on the new hash and deletes old saves", async () => {
+      const old = await lib.addRom(new Uint8Array([1]), "gb", "g.gb");
+      await lib.writeSave(old, new Uint8Array([1]));
+      const next = await lib.addRom(new Uint8Array([2]), "gb", "g.gb");
+      await lib.writeSave(next, new Uint8Array([9]));
+
+      await lib.addRom(new Uint8Array([2]), "gb", "g.gb", undefined, true);
+
+      expect(Object.keys((await lib.readLibrary()).roms)).toEqual([next]);
+      expect(Array.from((await lib.readSave(next)) ?? [])).toEqual([9]);
+      expect(await readdir(join(root, "saves"))).toEqual([`${next}.sav`]);
+    });
+
+    it("keeps older entries when the option is off", async () => {
+      const old = await lib.addRom(new Uint8Array([1]), "gb", "g.gb");
+      await lib.writeSave(old, new Uint8Array([1]));
+      const next = await lib.addRom(new Uint8Array([2]), "gb", "g.gb");
+
+      const index = await lib.readLibrary();
+      expect(Object.keys(index.roms).sort()).toEqual([old, next].sort());
+      expect(Array.from((await lib.readSave(old)) ?? [])).toEqual([1]);
+      expect(await lib.readSave(next)).toBeNull();
+    });
+
+    it("leaves entries with other names untouched", async () => {
+      const other = await lib.addRom(new Uint8Array([1]), "gb", "other.gb");
+      await lib.writeSave(other, new Uint8Array([5]));
+      const next = await lib.addRom(
+        new Uint8Array([2]),
+        "gb",
+        "g.gb",
+        undefined,
+        true
+      );
+
+      const index = await lib.readLibrary();
+      expect(Object.keys(index.roms).sort()).toEqual([other, next].sort());
+      expect(Array.from((await lib.readSave(other)) ?? [])).toEqual([5]);
+      expect(await lib.readSave(next)).toBeNull();
+    });
+
+    it("re-adding identical bytes changes nothing but timestamps", async () => {
+      const bytes = new Uint8Array([1, 2]);
+      const h = await lib.addRom(bytes, "gb", "g.gb");
+      await lib.writeSave(h, new Uint8Array([3]));
+      const before = (await lib.readLibrary()).roms[h]!;
+      await wait();
+
+      const again = await lib.addRom(bytes, "gb", "g.gb", undefined, true);
+
+      const index = await lib.readLibrary();
+      expect(again).toBe(h);
+      expect(Object.keys(index.roms)).toEqual([h]);
+      expect({ ...index.roms[h], lastPlayedAt: "" }).toEqual({
+        ...before,
+        lastPlayedAt: "",
+      });
+      expect(Array.from((await lib.readSave(h)) ?? [])).toEqual([3]);
     });
   });
 });
