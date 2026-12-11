@@ -97,6 +97,38 @@ Click any cover in the library grid to switch to that ROM. The currently-playing
 
 The **+ Add ROM** tile at the end of the grid opens the file picker.
 
+## Load a ROM from the command line / agents
+
+Standboy registers a URI handler, so a script or a coding agent can make the panel load a ROM and start playing it (for example after rebuilding a homebrew ROM):
+
+```
+vscode://mfbzme.standboy/load?path=<URL-encoded absolute path>
+```
+
+- `path` must be absolute and end in `.gb`, `.gbc` or `.gba`; both `/` and `\` separators and Windows drive letters work. It must be the only query parameter.
+- The file is imported exactly like **Load ROM…** (honoring `standboy.replaceSameNameRoms`), then started or reloaded, and the Standboy view is revealed even if the panel was collapsed and `standboy.autoShow` is off.
+- Invalid requests (wrong URI path, missing or relative `path`, unsupported extension, file not found) show an error message and are written to the Standboy log.
+- Several URIs in quick succession are handled one after another; the last one wins.
+- Use the `vscode-insiders://` scheme for Insiders. Cursor and other forks use their own scheme (for example `cursor://mfbzme.standboy/load?...`).
+
+Examples (the path `C:\project\build\game.gbc` is encoded as `C%3A%2Fproject%2Fbuild%2Fgame.gbc`):
+
+```powershell
+# Windows PowerShell
+code --open-url "vscode://mfbzme.standboy/load?path=C%3A%2Fproject%2Fbuild%2Fgame.gbc"
+Start-Process "vscode://mfbzme.standboy/load?path=C%3A%2Fproject%2Fbuild%2Fgame.gbc"
+```
+
+```sh
+# macOS
+open "vscode://mfbzme.standboy/load?path=%2FUsers%2Fme%2Fproject%2Fbuild%2Fgame.gbc"
+
+# Linux
+xdg-open "vscode://mfbzme.standboy/load?path=%2Fhome%2Fme%2Fproject%2Fbuild%2Fgame.gbc"
+```
+
+`--open-url` is a hidden VS Code CLI flag: the CLI accepts it, but it is not listed in `code --help`. If it is unavailable in your build, use `Start-Process` / `open` / `xdg-open`, which hand the URI to the OS.
+
 ## Auto-show during AI activity
 
 Standboy wires itself into your agent's lifecycle hooks from the **Detection** section in the menu drawer. Once connected, the panel auto-appears the moment the agent starts thinking and tucks back when it stops — using the editor's own first-class signal, not edit-pattern guessing.

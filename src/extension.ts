@@ -9,7 +9,8 @@ import {
   writeAutoShow,
 } from "./settings";
 import { ActivityDetector, focusIntentFor } from "./activity";
-import { pickAndImportRom } from "./rom";
+import { importRomFromPath, pickAndImportRom } from "./rom";
+import { checkRomFile, parseLoadUri } from "./uri";
 import { Library } from "./library";
 import { resolveLibraryRoot } from "./root";
 import { ensureCoverFile } from "./covers";
@@ -324,9 +325,9 @@ export async function activate(
     return true;
   }
 
-  async function loadRomAction(): Promise<void> {
-    const hash = await pickAndImportRom(library, extensionRoot);
-    if (!hash) return;
+  // Starts a ROM that was just imported (addRom already set lastPlayedHash).
+  // Shared by the "Load ROM" picker and the vscode:// load URI.
+  async function playImportedRom(hash: string): Promise<void> {
     // Newly-imported ROM may not be in the libretro index — kick off the
     // fetcher so any matchable cover lands within seconds.
     void ensureCoversInBackground();
@@ -355,6 +356,44 @@ export async function activate(
     // flushes save before sending the menu action (see app.tsx), so the
     // running game's last few seconds aren't lost.
     provider.reload();
+  }
+
+  async function loadRomAction(): Promise<void> {
+    const hash = await pickAndImportRom(library, extensionRoot);
+    if (!hash) return;
+    await playImportedRom(hash);
+  }
+
+  function failLoadUri(reason: string, err?: unknown): void {
+    if (err) logError("load uri failed:", reason, err);
+    else log("load uri rejected:", reason);
+    void vscode.window.showErrorMessage(`Standboy: cannot load ROM: ${reason}`);
+  }
+
+  async function loadRomFromUri(uri: vscode.Uri): Promise<void> {
+    log("load uri received", uri.path);
+    const request = parseLoadUri(uri);
+    if (!request.ok) return failLoadUri(request.error);
+    const fileError = await checkRomFile(request.path);
+    if (fileError) return failLoadUri(fileError);
+    let hash: string;
+    try {
+      hash = await importRomFromPath(
+        library,
+        extensionRoot,
+        request.path,
+        request.platform
+      );
+    } catch (err) {
+      return failLoadUri("failed to read ROM file.", err);
+    }
+    await playImportedRom(hash);
+    // Reveal last: if the view was never resolved, resolving it sends `ready`,
+    // which auto-resumes lastPlayedHash (the ROM just imported). Revealing
+    // first would race that resume against the direct post above.
+    if (!provider.isVisible()) {
+      await vscode.commands.executeCommand("standboy.gameView.focus");
+    }
   }
 
   async function openLibraryFolderAction(): Promise<void> {
@@ -601,16 +640,23 @@ export async function activate(
     }
   };
 
-  provider.setMessageHandler((msg) => {
-    const next = messageQueue.then(() => handle(msg));
+  const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
+    const next = messageQueue.then(task);
     // Swallow rejections in the queue chain so a single failed handler
     // doesn't poison every subsequent message; each call still gets its
     // own promise back through `next`.
     messageQueue = next.catch(() => undefined);
     return next;
-  });
+  };
+
+  provider.setMessageHandler((msg) => enqueue(() => handle(msg)));
 
   context.subscriptions.push(
+    // Same queue as webview messages: concurrent URIs run one after another
+    // (the last one wins) and never overlap a `ready` auto-resume.
+    vscode.window.registerUriHandler({
+      handleUri: (uri) => enqueue(() => loadRomFromUri(uri)),
+    }),
     vscode.window.registerWebviewViewProvider(
       StandboyViewProvider.viewType,
       provider,
